@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 from drafter import *
 
@@ -36,23 +35,21 @@ class State:
 def index(state: State, name: str = "", course: str = "",
           minutes: str = "", class_choice: str = "",
           goal_minutes: str = "") -> Page:
-    """Show the main page."""
     return Page(state, [
         Header("Campus Study Planner"),
-        Paragraph("Keep track of your schoolwork."),
+        Paragraph("Keep track of your schoolwork and daily study goals."),
         Paragraph(state.message),
         Paragraph("Assignments: " + str(len(state.homework))),
         Button("Add Assignment", "add_task"),
         Button("My Assignments", "task_list"),
-        Button("Choose Class", "class_page"),
-        Button("Study Goal", "goal_page"),
-        Button("Progress", "progress")
+        Button("Filter Assignments by Class", "class_page"),
+        Button("Set Study Goal", "goal_page"),
+        Button("View Progress", "progress")
     ])
 
 
 @route
 def add_task(state: State) -> Page:
-    """Show the form for adding homework."""
     return Page(state, [
         Header("Add Assignment"),
         Paragraph(state.message),
@@ -72,7 +69,6 @@ def add_task(state: State) -> Page:
 @route
 def save_task(state: State, name: str, course: str,
               minutes: str) -> Page:
-    """Add one assignment to the list."""
     if name.strip() == "":
         state.message = "Please type an assignment name."
         return add_task(state)
@@ -97,10 +93,10 @@ def save_task(state: State, name: str, course: str,
 
 @route
 def task_list(state: State) -> Page:
-    """Show all of the homework."""
     stuff = [
         Header("My Assignments"),
         Paragraph(state.message),
+        Paragraph("View your assignments and mark them done when you finish."),
         Button("Add Assignment", "add_task"),
         Button("Home", "index")
     ]
@@ -128,7 +124,6 @@ def task_list(state: State) -> Page:
 
 @route
 def mark_done(state: State, number: int) -> Page:
-    """Mark the chosen assignment done."""
     for hw in state.homework:
         if hw.number == number:
             hw.done = True
@@ -139,15 +134,15 @@ def mark_done(state: State, number: int) -> Page:
 
 @route
 def class_page(state: State) -> Page:
-    """Show work from one class."""
     stuff = [
         Header("Choose Class"),
-        Paragraph("Pick a class to see its assignments."),
+        Paragraph("Choose a class from the list and click Show Assignments."),
+        Paragraph("Choose All if you want to see assignments from every class."),
         SelectBox("class_choice", [
             "All", "CISC108", "ENGL110", "EGGG101",
             "THEA241", "THEA242", "Other"
         ], state.selected_course),
-        Button("Show Class", "choose_class"),
+        Button("Show Assignments", "choose_class"),
         Button("Home", "index"),
         Paragraph("Showing: " + state.selected_course)
     ]
@@ -171,7 +166,6 @@ def class_page(state: State) -> Page:
 
 @route
 def choose_class(state: State, class_choice: str) -> Page:
-    """Remember which class was picked."""
     state.selected_course = class_choice
     state.message = "Class changed."
 
@@ -180,21 +174,22 @@ def choose_class(state: State, class_choice: str) -> Page:
 
 @route
 def goal_page(state: State) -> Page:
-    """Show the daily study goal form."""
     return Page(state, [
         Header("Daily Study Goal"),
+        Paragraph("Set how many minutes you want to study each day."),
+        Paragraph("Your progress page will show if your remaining work fits within your goal."),
         Paragraph(state.message),
         Paragraph("Current goal: " + str(state.goal) + " minutes"),
-        Paragraph("New goal in minutes:"),
+        Paragraph("Enter your new study goal in minutes:"),
         TextBox("goal_minutes", str(state.goal)),
         Button("Save Goal", "save_goal"),
+        Button("View Progress", "progress"),
         Button("Home", "index")
     ])
 
 
 @route
 def save_goal(state: State, goal_minutes: str) -> Page:
-    """Change the daily goal."""
     if not goal_minutes.isdigit():
         state.message = "Type a number for your goal."
         return goal_page(state)
@@ -211,7 +206,6 @@ def save_goal(state: State, goal_minutes: str) -> Page:
 
 @route
 def progress(state: State) -> Page:
-    """Show how much homework is left."""
     finished = 0
     minutes_left = 0
 
@@ -221,19 +215,37 @@ def progress(state: State) -> Page:
         else:
             minutes_left = minutes_left + hw.minutes
 
+    remaining = len(state.homework) - finished
+
     stuff = [
         Header("Progress"),
+        Header("Assignment Progress"),
         Paragraph("Total assignments: " + str(len(state.homework))),
-        Paragraph("Finished: " + str(finished)),
+        Paragraph("Completed assignments: " + str(finished)),
+        Paragraph("Remaining assignments: " + str(remaining)),
+        Header("Study Time"),
         Paragraph("Estimated minutes left: " + str(minutes_left)),
-        Paragraph("Daily goal: " + str(state.goal) + " minutes"),
-        Button("View Assignments", "task_list"),
-        Button("Change Goal", "goal_page"),
-        Button("Home", "index")
+        Paragraph("Daily goal: " + str(state.goal) + " minutes")
     ]
 
-    if len(state.homework) > 0 and finished == len(state.homework):
+    if len(state.homework) == 0:
+        stuff.append(Paragraph("Add an assignment to start tracking your progress."))
+    elif finished == len(state.homework):
         stuff.append(Paragraph("All done!"))
+    elif minutes_left > state.goal:
+        stuff.append(Paragraph(
+            "Your remaining work is " +
+            str(minutes_left - state.goal) +
+            " minutes over your daily goal."
+        ))
+    else:
+        stuff.append(Paragraph(
+            "Your remaining work fits within your daily study goal."
+        ))
+
+    stuff.append(Button("View Assignments", "task_list"))
+    stuff.append(Button("Change Goal", "goal_page"))
+    stuff.append(Button("Home", "index"))
 
     return Page(state, stuff)
 
@@ -293,6 +305,18 @@ assert_state(
 assert_has(
     progress(State([], 1, "All", 60, "")),
     Header("Progress")
+)
+
+assert_has(
+    progress(State([Homework(1, "Quiz", "CISC108", 90, False)],
+                   2, "All", 60, "")),
+    Paragraph("Your remaining work is 30 minutes over your daily goal.")
+)
+
+assert_has(
+    progress(State([Homework(1, "Quiz", "CISC108", 30, False)],
+                   2, "All", 60, "")),
+    Paragraph("Your remaining work fits within your daily study goal.")
 )
 
 
